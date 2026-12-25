@@ -22,17 +22,17 @@
   const text = new TextEncoder();
   const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/') + '=='), c => c.charCodeAt(0));
   const secret = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
-  async function read(path) {
+  async function read(path, options) {
     const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', text.encode(`${key}:${path}`)));
     const n = [...hash].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 24);
-    const r = await fetch(`${n.slice(0, 2)}/${n.slice(2)}`);
+    const r = await fetch(`${n.slice(0, 2)}/${n.slice(2)}`, options);
     if (!r.ok) throw new Error(`${r.status} ${path}`);
     const d = new Uint8Array(await r.arrayBuffer());
     return crypto.subtle.decrypt({ name: 'AES-GCM', iv: d.subarray(0, 12), additionalData: text.encode(path) }, secret, d.subarray(12));
   }
 
   let site;
-  try { site = JSON.parse(new TextDecoder().decode(await read('site.json'))); }
+  try { site = JSON.parse(new TextDecoder().decode(await read('site.json', { cache: 'no-cache' }))); }
   catch (e) { return say(/^404/.test(e.message) || e.name === 'OperationError' ? '链接里的密钥不对，打不开。请重新复制整段链接。' : '没有下载成功。请检查网络，然后刷新页面。'); }
 
   const kept = new Map(), type = { mp4: 'video/mp4', jpg: 'image/jpeg', png: 'image/png' };
@@ -52,8 +52,7 @@
     if (!to || to.startsWith('#' + key)) return;
     e.preventDefault(); document.querySelector(to).scrollIntoView();
   });
-  document.querySelectorAll('img[data-src]').forEach(async i => { i.src = await window.asset(i.dataset.src); });
-  if (page === 'index') for (const code of [site.data, site.app]) { const s = document.createElement('script'); s.textContent = code; document.body.append(s); }
+  if (site.js[page]) for (const code of [site.data, site.js[page]]) { const s = document.createElement('script'); s.textContent = code; document.body.append(s); }
 })();
 </script>
 </body>
